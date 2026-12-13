@@ -63,35 +63,45 @@ cp .env.example .env.local
 
 | Variable | Used for |
 |---|---|
-| `INSTAGRAM_ACCESS_TOKEN` | Live Instagram feed (falls back to placeholder posts if unset) |
+| `INSTAGRAM_ACCESS_TOKEN` | Live Instagram reels (placeholders in dev; section hidden in production if unset) |
+| `INSTAGRAM_USER_ID` | Instagram account ID for the feed (optional; auto-detected) |
 | `RESEND_API_KEY` | Sending contact form emails |
 | `CONTACT_INBOX_EMAIL` | The inbox that receives contact form submissions |
 
 ### Instagram feed setup
 
-The feed at `#instagram` calls `getInstagramFeed()` ([lib/instagram.ts](lib/instagram.ts)),
-also exposed as a JSON API at `/api/instagram`, cached for 1 hour. Without a
-token it serves 6 placeholder posts so the section still looks right in dev
-and on first deploy.
+The **Reels** section (`#instagram`, between Testimonials and Contact) is
+built by `getInstagramFeed()` in [lib/instagram.ts](lib/instagram.ts). It
+shows the latest videos/reels first (padded with regular posts if there are
+fewer than 4), plus the profile picture, follower count and post count. Data
+is cached for 1 hour, so each day's new reel appears automatically. The same
+data is available as JSON at `/api/instagram`.
 
-To go live:
+- **No token in development:** placeholder reels are shown, with a small
+  "Dev only" note.
+- **No token or API failure in production:** the section is hidden, so
+  visitors never see placeholder content.
 
-1. Create a Meta app at [developers.facebook.com](https://developers.facebook.com/apps)
-   and add the **Instagram Graph API** product.
-2. Connect it to an Instagram **Business or Creator** account (personal
-   accounts aren't supported by the Graph API).
-3. Generate a short-lived user access token via the Graph API Explorer with
-   the `instagram_basic` permission, then exchange it for a **long-lived
-   token** (valid ~60 days):
+The feed uses the **Instagram API with Unified (Facebook) Login** on
+`graph.facebook.com`. It authenticates with a **system-user token** from Meta
+Business Settings. That token never expires (the dashboard shows
+"Expiration: Never"), so no refresh job is needed.
 
-   ```bash
-   curl -i -X GET "https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=<APP_SECRET>&access_token=<SHORT_LIVED_TOKEN>"
-   ```
+| Variable | Value |
+|---|---|
+| `INSTAGRAM_ACCESS_TOKEN` | The system-user token (starts with `EA`) |
+| `INSTAGRAM_USER_ID` | The Instagram account ID (`17841430397491265`). Optional: if blank, it's looked up via `/me/assigned_instagram_accounts`. |
 
-4. Put the resulting token in `INSTAGRAM_ACCESS_TOKEN`. Long-lived tokens
-   expire after ~60 days and should be refreshed periodically (Meta provides
-   a refresh endpoint — see their docs) via a scheduled job; this project
-   does not automate that refresh.
+Check the token:
+
+```bash
+curl "https://graph.facebook.com/me/assigned_instagram_accounts?access_token=<TOKEN>"
+```
+
+Set both variables in `.env.local` and in Netlify → Site configuration →
+Environment variables, then redeploy. If the token is ever revoked (e.g. the
+system user is removed or the account is unassigned), the section hides itself
+in production. Generate a new system-user token and update the env var.
 
 ### Contact form email (Resend)
 
@@ -115,8 +125,9 @@ proper edge/WAF rate limit if abuse becomes a real problem.
 
 ## Deployment
 
-Deploys to Vercel with no extra configuration — set the environment
-variables above in the Vercel project settings and deploy.
+Deployed on Netlify (Next.js runtime is detected automatically). Set the
+environment variables above in Netlify → Site configuration → Environment
+variables and redeploy.
 
 ## Project structure
 

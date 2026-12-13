@@ -68,8 +68,8 @@ export const siteConfig = {
   mapEmbedUrl:
     "https://www.google.com/maps?q=Level+14+Suite+1409+530+Little+Collins+St+Melbourne+VIC+3000&output=embed",
   hours: [{ days: "Monday – Friday", time: "9:00am – 5:00pm" }],
-  instagramHandle: "@acme.migration",
-  instagramUrl: "https://www.instagram.com/acme.migration/?hl=en",
+  instagramHandle: "@ace.migration.visa",
+  instagramUrl: "https://www.instagram.com/ace.migration.visa/",
   maraNumber: "MARN 2117164", // Ravi Shah — registered migration agent
   bookingUrl: "https://app.lodgehq.com.au/book/ace-migration",
   companyLegalName: "ACE MEL Pty Ltd",
@@ -118,6 +118,7 @@ export const navLinks = [
   { label: "About Us", href: "#about" },
   { label: "Agents", href: "#team" },
   { label: "Testimonials", href: "#testimonials" },
+  { label: "Updates", href: "#instagram" },
   { label: "Contact", href: "#contact" },
 ] as const;
 
