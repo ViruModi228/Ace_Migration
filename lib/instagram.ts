@@ -1,3 +1,5 @@
+import "server-only";
+import { unstable_cache } from "next/cache";
 import { siteConfig } from "@/lib/site-config";
 
 // Data layer for the homepage Instagram section (reels + posts).
@@ -79,23 +81,86 @@ function fallbackFeed(): InstagramFeed {
   };
 }
 
+class InstagramApiError extends Error {}
+
+/**
+ * GET a Graph API path. The token goes in the Authorization header, never the
+ * URL, and responses use `no-store` so Meta's raw JSON (which includes
+ * `paging` URLs) is never written to Next's fetch cache. Caching happens once,
+ * on the sanitized result, in getCachedFeed below.
+ */
 async function graphGet<T>(path: string, token: string): Promise<T> {
-  const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${API}${path}${sep}access_token=${encodeURIComponent(token)}`, {
-    next: { revalidate: REVALIDATE_SECONDS, tags: ["instagram"] },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+  } catch (error) {
+    // Network errors can carry the request in `cause`; keep only the name.
+    throw new InstagramApiError(
+      `Network error on ${safePath(path)} (${(error as Error)?.name ?? "Error"})`
+    );
+  }
+
   if (!res.ok) {
-    // Meta returns a JSON error body; surface its message (never the token).
-    const body = await res.text().catch(() => "");
-    throw new Error(`Instagram API ${res.status} on ${path.split("?")[0]}: ${body.slice(0, 300)}`);
+    const body = (await res.json().catch(() => null)) as {
+      error?: { message?: string; code?: number };
+    } | null;
+    throw new InstagramApiError(
+      `Instagram API ${res.status} on ${safePath(path)}` +
+        (body?.error
+          ? ` (code ${body.error.code ?? "?"}): ${redact(body.error.message ?? "")}`
+          : "")
+    );
   }
   return res.json() as Promise<T>;
+}
+
+/** Path without its query string, for log messages. */
+const safePath = (path: string) => path.split("?")[0];
+
+/** Strip anything token-shaped from a string before it's logged. */
+const redact = (text: string) =>
+  text
+    .replace(/access_token=[^&\s"]+/gi, "access_token=[redacted]")
+    .replace(/\b(EA|IG)[A-Za-z0-9]{30,}\b/g, "[redacted]")
+    .slice(0, 300);
+
+/** Log a failure as a plain string — never the raw error object. */
+function logFailure(label: string, error: unknown) {
+  const message =
+    error instanceof InstagramApiError ? error.message : "Unexpected error";
+  console.error(`${label}: ${message}`);
+}
+
+/** Only the fields the UI renders — nothing else from Meta is kept or returned. */
+function toMedia(m: InstagramMedia): InstagramMedia {
+  return {
+    id: String(m.id),
+    caption: m.caption,
+    media_type: m.media_type,
+    media_url: m.media_url,
+    thumbnail_url: m.thumbnail_url,
+    permalink: m.permalink,
+    timestamp: m.timestamp,
+  };
+}
+
+function toProfile(p: InstagramProfile): InstagramProfile {
+  return {
+    username: p.username || fallbackHandle,
+    followers_count: p.followers_count,
+    media_count: p.media_count,
+    profile_picture_url: p.profile_picture_url,
+  };
 }
 
 /** Reels and posts together, newest first, exactly as they appear on Instagram. */
 function pickItems(all: InstagramMedia[]): InstagramMedia[] {
   return all
     .filter((m) => m.media_url || m.thumbnail_url)
+    .map(toMedia)
     .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
 }
 
@@ -113,11 +178,18 @@ async function resolveUserId(token: string): Promise<string> {
   return id;
 }
 
-export async function getInstagramFeed(): Promise<InstagramFeed> {
-  const token = process.env.INSTAGRAM_ACCESS_TOKEN;
-  if (!token) return fallbackFeed();
+type LiveFeed = Omit<InstagramFeed, "fallback">;
 
-  try {
+/**
+ * Fetch + sanitize, cached for an hour. Only this plain, sanitized object is
+ * stored in Next's data cache. The token is read inside, never passed as an
+ * argument, so it isn't part of the cache key either.
+ */
+const getCachedFeed = unstable_cache(
+  async (): Promise<LiveFeed> => {
+    const token = process.env.INSTAGRAM_ACCESS_TOKEN;
+    if (!token) throw new InstagramApiError("INSTAGRAM_ACCESS_TOKEN not set");
+
     const userId = await resolveUserId(token);
     const [media, profile] = await Promise.all([
       graphGet<{ data?: InstagramMedia[] }>(
@@ -127,18 +199,28 @@ export async function getInstagramFeed(): Promise<InstagramFeed> {
       // Profile is a nice-to-have: don't fail the whole section without it.
       graphGet<InstagramProfile>(`/${userId}?fields=${PROFILE_FIELDS}`, token).catch(
         (error) => {
-          console.error("Instagram profile fetch failed:", error);
+          logFailure("Instagram profile fetch failed", error);
           return { username: fallbackHandle } as InstagramProfile;
         }
       ),
     ]);
 
-    const items = pickItems(media.data ?? []);
-    if (items.length === 0) return fallbackFeed();
+    // Only `data` is read; Meta's `paging` object is dropped here.
+    return { profile: toProfile(profile), items: pickItems(media.data ?? []) };
+  },
+  ["instagram-feed-v2"],
+  { revalidate: REVALIDATE_SECONDS, tags: ["instagram"] }
+);
 
+export async function getInstagramFeed(): Promise<InstagramFeed> {
+  if (!process.env.INSTAGRAM_ACCESS_TOKEN) return fallbackFeed();
+
+  try {
+    const { profile, items } = await getCachedFeed();
+    if (items.length === 0) return fallbackFeed();
     return { profile, items, fallback: false };
   } catch (error) {
-    console.error("Failed to fetch Instagram feed:", error);
+    logFailure("Failed to fetch Instagram feed", error);
     return fallbackFeed();
   }
 }
