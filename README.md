@@ -73,7 +73,7 @@ cp .env.example .env.local
 The **Reels** section (`#instagram`, between Testimonials and Contact) is
 built by `getInstagramFeed()` in [lib/instagram.ts](lib/instagram.ts). It
 shows the latest videos/reels first (padded with regular posts if there are
-fewer than 4), plus the profile picture, follower count and post count. Data
+fewer than 4), plus the profile picture and post count. Data
 is cached for 1 hour, so each day's new reel appears automatically. The same
 data is available as JSON at `/api/instagram`.
 

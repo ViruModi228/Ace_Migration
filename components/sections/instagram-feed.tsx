@@ -39,12 +39,8 @@ export async function InstagramFeed() {
               Fresh updates daily
             </span>
             <h2 className="mt-2 font-heading text-3xl md:text-4xl font-semibold text-foreground">
-              Visa updates, <span className="text-gold">in under a minute</span>
+              Visa updates, <span className="text-gold">real client wins</span>
             </h2>
-            <p className="mt-3 text-muted-foreground">
-              Policy changes, document checklists and real client wins — straight
-              from our registered migration agents.
-            </p>
             {feed.fallback && (
               <p className="mt-3 text-xs text-muted-foreground/70">
                 Dev only: showing placeholder reels — set INSTAGRAM_ACCESS_TOKEN
@@ -79,14 +75,6 @@ export async function InstagramFeed() {
                 @{profile.username}
               </span>
               <span className="mt-0.5 flex gap-3 text-xs text-muted-foreground">
-                {typeof profile.followers_count === "number" && (
-                  <span>
-                    <strong className="font-semibold text-foreground">
-                      {compact.format(profile.followers_count)}
-                    </strong>{" "}
-                    followers
-                  </span>
-                )}
                 {typeof profile.media_count === "number" && (
                   <span>
                     <strong className="font-semibold text-foreground">
@@ -95,8 +83,7 @@ export async function InstagramFeed() {
                     posts
                   </span>
                 )}
-                {profile.followers_count === undefined &&
-                  profile.media_count === undefined && <span>{siteConfig.name}</span>}
+                {profile.media_count === undefined && <span>{siteConfig.name}</span>}
               </span>
             </span>
             <span className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-gold px-3.5 py-2 text-sm font-semibold text-gold-foreground transition group-hover:brightness-110">

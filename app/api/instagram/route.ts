@@ -12,7 +12,6 @@ export async function GET() {
     fallback,
     profile: {
       username: profile.username,
-      followers_count: profile.followers_count,
       media_count: profile.media_count,
       profile_picture_url: profile.profile_picture_url,
     },

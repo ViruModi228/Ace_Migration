@@ -29,7 +29,6 @@ export type InstagramMedia = {
 export type InstagramProfile = {
   username: string;
   profile_picture_url?: string;
-  followers_count?: number;
   media_count?: number;
 };
 
@@ -47,7 +46,7 @@ const FETCH_LIMIT = 25;
 const MEDIA_FIELDS =
   "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
 
-const PROFILE_FIELDS = "username,followers_count,media_count,profile_picture_url";
+const PROFILE_FIELDS = "username,media_count,profile_picture_url";
 
 const fallbackHandle = siteConfig.instagramHandle.replace(/^@/, "");
 
@@ -150,7 +149,6 @@ function toMedia(m: InstagramMedia): InstagramMedia {
 function toProfile(p: InstagramProfile): InstagramProfile {
   return {
     username: p.username || fallbackHandle,
-    followers_count: p.followers_count,
     media_count: p.media_count,
     profile_picture_url: p.profile_picture_url,
   };
